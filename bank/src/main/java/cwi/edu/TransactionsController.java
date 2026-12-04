@@ -64,22 +64,35 @@ public class TransactionsController implements CrudHandler {
         }
 
         try (SqlSession session = MyBatisConfig.getSqlSessionFactory().openSession()) {
-            if (session.getMapper(AccountsMapper.class)
-                    .findOwnedAccount(accountId, userId) == null) {
-                throw new NotFoundResponse("Account not found");
+            try {
+                AccountsMapper accountsMapper = session.getMapper(AccountsMapper.class);
+                if (accountsMapper.findOwnedAccount(accountId, userId) == null) {
+                    throw new NotFoundResponse("Account not found");
+                }
+
+                BigDecimal balanceChange = switch (transactionType) {
+                    case DEPOSIT, TRANSFER_IN -> amount;
+                    case WITHDRAWAL, TRANSFER_OUT -> amount.negate();
+                };
+                if (accountsMapper.applyBalanceChange(accountId, userId, balanceChange) != 1) {
+                    throw new BadRequestResponse("Insufficient funds");
+                }
+
+                Transactions transaction = new Transactions();
+                transaction.setAccountId(accountId);
+                transaction.setTransactionType(transactionType);
+                transaction.setAmount(amount);
+                transaction.setDescription(description);
+
+                if (session.getMapper(TransactionsMapper.class).insert(transaction) != 1) {
+                    throw new IllegalStateException("Transaction insert failed");
+                }
+
+                session.commit();
+            } catch (RuntimeException e) {
+                session.rollback();
+                throw e;
             }
-
-            Transactions transaction = new Transactions();
-            transaction.setAccountId(accountId);
-            transaction.setTransactionType(transactionType);
-            transaction.setAmount(amount);
-            transaction.setDescription(description);
-
-            if (session.getMapper(TransactionsMapper.class).insert(transaction) != 1) {
-                throw new IllegalStateException("Transaction insert failed");
-            }
-
-            session.commit();
         }
 
         ctx.redirect("/account/" + accountId);
