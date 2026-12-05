@@ -31,14 +31,14 @@ class TransactionsControllerIntegrationTest {
     void get_transaction_returns_200_after_create() {
         JavalinTest.test(app, (server, client) -> {
             var createResponse = client.request("/transactions", request ->
-                request.post(BodyPublishers.ofString("Coffee")));
+                request.post(BodyPublishers.ofString("Deposit")));
 
             assertEquals(302, createResponse.code());
 
             var getResponse = client.get("/transactions/1");
 
             assertEquals(200, getResponse.code());
-            assertTrue(getResponse.body().string().contains("Coffee"));
+            assertTrue(getResponse.body().string().contains("Deposit"));
         });
     }
 }
